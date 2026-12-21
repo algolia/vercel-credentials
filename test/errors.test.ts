@@ -1,5 +1,5 @@
 import { IntegrationTokenError } from '@vercel/integrations';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   AlgoliaCredentialsError,
   CredentialsHttpError,
@@ -236,6 +236,22 @@ describe('timeouts', () => {
 
     await expect(provider.get()).resolves.toMatchObject({ applicationId: 'APPID123' });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears timeout timers after a successful get', async () => {
+    vi.useFakeTimers();
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      const { provider } = setup();
+
+      await provider.get();
+
+      expect(timeout).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      timeout.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
 

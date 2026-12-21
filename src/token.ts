@@ -29,15 +29,16 @@ export async function mintResourceToken(config: ProviderConfig, timeoutMs: numbe
   return token;
 }
 
-function withTimeout<T>(timeoutMs: number, start: () => Promise<T>): Promise<T> {
-  const timeout = timeoutRejection(AbortSignal.timeout(timeoutMs));
-  return Promise.race([timeout, Promise.resolve().then(start)]);
-}
-
-function timeoutRejection(signal: AbortSignal): Promise<never> {
-  return new Promise<never>((_, reject) => {
-    signal.addEventListener('abort', () => reject(new CredentialsTimeoutError(false)), { once: true });
-  });
+async function withTimeout<T>(timeoutMs: number, start: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new CredentialsTimeoutError(false)), timeoutMs);
+    });
+    return await Promise.race([timeout, Promise.resolve().then(start)]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function toVercelTokenError(error: unknown): VercelTokenError {
