@@ -114,10 +114,10 @@ Every error extends `AlgoliaCredentialsError` and exposes `code`, `status` (when
 - Expired credentials, or credentials inside the refresh margin, are never returned, even when renewal fails.
 - Each attempt mints the Vercel token, then exchanges it, within `timeoutMs`.
 - Retried with a short backoff, up to `maxRetries` times:
-  - a mint failure with Vercel status 429, 502, 503 or 504, or a network failure without a status;
+  - a mint failure with Vercel status 429, 502, 503 or 504, a network failure without a status, or a Vercel OIDC token refresh failure;
   - an exchange network error, timeout, 429, 502, 503 or 504. `Retry-After` is honored up to 5 seconds.
 - Never retried:
-  - a missing Vercel OIDC token (`oidc_token_unavailable`), any other mint failure, or an empty token;
+  - a missing Vercel OIDC token (`oidc_token_unavailable`), a mint failure not listed above, or an empty token;
   - a mint timeout: `@vercel/integrations` shares its in-flight mint request, so a retry would only wait on the same call;
   - exchange 400, 401, 403, 404, 409, 500, redirects and invalid responses.
 - A `get()` takes at most `timeoutMs * (maxRetries + 1) + 5000 * maxRetries` milliseconds, its overall deadline: 40 seconds with the defaults.

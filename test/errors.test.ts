@@ -21,6 +21,10 @@ function timeoutError() {
   return new DOMException('The operation was aborted due to timeout', 'TimeoutError');
 }
 
+// @vercel/oidc prepends the sync getter's error to any OIDC refresh failure.
+const oidcError = (detail: string) =>
+  new VercelOidcTokenError(`The 'x-vercel-oidc-token' header is missing from the request.\n${detail}`);
+
 describe('HTTP statuses', () => {
   it.each([
     [401, 'unauthorized', false, 'Vercel resource token is invalid or expired'],
@@ -348,14 +352,23 @@ describe('Vercel token mint failures', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('reports a missing OIDC token without retrying it', async () => {
+  it.each([
+    [
+      'an unlinked project',
+      'Failed to refresh OIDC token: No project specified. Try re-linking your project with `vc link`',
+    ],
+    [
+      'a missing project.json',
+      'Failed to refresh OIDC token: project.json not found, have you linked your project with `vc link?`',
+    ],
+    [
+      'an invalid project ID',
+      'Failed to refresh OIDC token: "bad id" is not a valid project ID or name. Try re-linking your project with `vc link`',
+    ],
+    ['a missing CLI login', 'No authentication found. Please log in with the Vercel CLI (vercel login).'],
+  ])('reports %s without retrying it', async (_label, detail) => {
     const { provider, getIntegrationToken, fetch, sleep } = setup();
-    getIntegrationToken.mockRejectedValue(
-      new VercelOidcTokenError(
-        "The 'x-vercel-oidc-token' header is missing from the request. Failed to refresh OIDC token: No project specified. Try re-linking your project",
-        new TypeError('ENOENT .vercel/project.json'),
-      ),
-    );
+    getIntegrationToken.mockRejectedValue(oidcError(detail));
 
     const error = await rejection(provider.get());
 
@@ -373,9 +386,24 @@ describe('Vercel token mint failures', () => {
     expect(sleep).not.toHaveBeenCalled();
   });
 
-  it('retries a transient OIDC refresh failure', async () => {
+  it('reports an empty OIDC token file without retrying it', async () => {
     const { provider, getIntegrationToken, fetch, sleep } = setup();
-    getIntegrationToken.mockRejectedValueOnce(new VercelOidcTokenError('Failed to refresh OIDC token: Bad Gateway'));
+    getIntegrationToken.mockRejectedValue(
+      new VercelOidcTokenError('The Vercel OIDC token file is empty: /tmp/oidc-token'),
+    );
+
+    await expect(provider.get()).rejects.toMatchObject({ vercelCode: 'oidc_token_unavailable', retryable: false });
+    expect(getIntegrationToken).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an HTTP refresh failure', 'Failed to refresh OIDC token: Bad Gateway'],
+    ['a refresh network failure', 'fetch failed'],
+  ])('retries %s', async (_label, detail) => {
+    const { provider, getIntegrationToken, fetch, sleep } = setup();
+    getIntegrationToken.mockRejectedValueOnce(oidcError(detail));
 
     await expect(provider.get()).resolves.toMatchObject({ applicationId: 'APPID123' });
     expect(getIntegrationToken).toHaveBeenCalledTimes(2);
@@ -385,7 +413,7 @@ describe('Vercel token mint failures', () => {
 
   it('surfaces a failed OIDC refresh once retries are exhausted', async () => {
     const { provider, getIntegrationToken, fetch } = setup();
-    getIntegrationToken.mockRejectedValue(new VercelOidcTokenError('Failed to refresh OIDC token: Bad Gateway'));
+    getIntegrationToken.mockRejectedValue(oidcError('Failed to refresh OIDC token: Bad Gateway'));
 
     const error = await rejection(provider.get());
 

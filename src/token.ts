@@ -5,13 +5,14 @@ const VERCEL_CODE_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 const OIDC_TOKEN_ERROR_NAME = 'VercelOidcTokenError';
 const OIDC_TOKEN_UNAVAILABLE = 'oidc_token_unavailable';
 // Messages from @vercel/oidc when the OIDC token is missing or local configuration prevents a refresh.
+// @vercel/oidc prepends its missing-header message to refresh errors, so markers match the refresh error itself.
 const MISSING_OIDC_TOKEN_MESSAGES = [
-  'header is missing from the request',
   'No project specified',
   'project.json not found',
   'Unable to find project root directory',
   'have you linked your project',
-  're-link your project',
+  're-link',
+  'No authentication found',
   'Vercel OIDC token file is empty',
   'Invalid token.',
   'Token refresh only supported',
