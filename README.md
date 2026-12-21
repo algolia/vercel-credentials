@@ -82,7 +82,7 @@ Every error extends `AlgoliaCredentialsError` and exposes `code`, `status` (when
 | Class | `code` | `status` | `retryable` | Meaning |
 | --- | --- | --- | --- | --- |
 | `CredentialsConfigurationError` | `invalid_configuration` | | no | Invalid provider options or `ALGOLIA_VERCEL_CREDENTIALS_URL`. |
-| `VercelTokenError` | `vercel_token_error` | Vercel status | 429/502/503/504, network failure | `getIntegrationToken` failed. `vercelCode` holds Vercel's error code, or `oidc_token_unavailable` when the Vercel OIDC token is missing. |
+| `VercelTokenError` | `vercel_token_error` | Vercel status | 429/502/503/504, network failure, OIDC refresh failure | `getIntegrationToken` failed. `vercelCode` holds Vercel's error code, or `oidc_token_unavailable` when the Vercel OIDC token is missing. |
 | `CredentialsHttpError` | `unauthorized` | 401 | no | Vercel resource token is invalid or expired. |
 | `CredentialsHttpError` | `not_found` | 404 | no | Resource is not accessible or the exchange is unavailable. |
 | `CredentialsHttpError` | `conflict` | 409 | no | Resource is not ready. |
@@ -100,6 +100,7 @@ Every error extends `AlgoliaCredentialsError` and exposes `code`, `status` (when
 | Error | Meaning and fix |
 | --- | --- |
 | `VercelTokenError` with `vercelCode: 'oidc_token_unavailable'` | No Vercel OIDC token is available. Locally, run `vercel link` then `vercel env pull`. On Vercel, check that the deployment has OIDC enabled. |
+| `VercelTokenError` without `vercelCode` | The Vercel OIDC token refresh failed. Re-run `vercel env pull` and check network access to `api.vercel.com`. |
 | `VercelTokenError` with `vercelCode: 'not_found'` | The resource is not connected to this project for the current environment. Connect it from the resource page. |
 | `CredentialsHttpError` with `code: 'unauthorized'`, `status: 401` | The exchange rejected the Vercel resource token. |
 | `CredentialsHttpError` with `status: 404` | The resource is not OIDC-enabled, or the exchange is not enabled. |

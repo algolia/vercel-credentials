@@ -301,7 +301,10 @@ describe('Vercel token mint failures', () => {
   it('reports a missing OIDC token without retrying it', async () => {
     const { provider, getIntegrationToken, fetch, sleep } = setup();
     getIntegrationToken.mockRejectedValue(
-      new VercelOidcTokenError('The OIDC token is missing', new TypeError('ENOENT .vercel/project.json')),
+      new VercelOidcTokenError(
+        "The 'x-vercel-oidc-token' header is missing from the request. Failed to refresh OIDC token: No project specified. Try re-linking your project",
+        new TypeError('ENOENT .vercel/project.json'),
+      ),
     );
 
     const error = await rejection(provider.get());
@@ -318,6 +321,28 @@ describe('Vercel token mint failures', () => {
     expect(getIntegrationToken).toHaveBeenCalledTimes(1);
     expect(fetch).not.toHaveBeenCalled();
     expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('retries a transient OIDC refresh failure', async () => {
+    const { provider, getIntegrationToken, fetch, sleep } = setup();
+    getIntegrationToken.mockRejectedValueOnce(new VercelOidcTokenError('Failed to refresh OIDC token: Bad Gateway'));
+
+    await expect(provider.get()).resolves.toMatchObject({ applicationId: 'APPID123' });
+    expect(getIntegrationToken).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(sleep.mock.calls).toEqual([[250]]);
+  });
+
+  it('surfaces a failed OIDC refresh once retries are exhausted', async () => {
+    const { provider, getIntegrationToken, fetch } = setup();
+    getIntegrationToken.mockRejectedValue(new VercelOidcTokenError('Failed to refresh OIDC token: Bad Gateway'));
+
+    const error = await rejection(provider.get());
+
+    expect(error).toBeInstanceOf(VercelTokenError);
+    expect(error).toMatchObject({ status: undefined, vercelCode: undefined, retryable: true });
+    expect(getIntegrationToken).toHaveBeenCalledTimes(3);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('times out an attempt whose mint used up its budget, then retries', async () => {
