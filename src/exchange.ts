@@ -21,20 +21,22 @@ export async function exchangeToken(config: ProviderConfig, token: string, timeo
 }
 
 async function postToken(config: ProviderConfig, token: string, timeoutMs: number): Promise<ExchangeReply> {
-  let signal: AbortSignal | undefined;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    signal = AbortSignal.timeout(timeoutMs);
     const response = await config.fetch(config.exchangeUrl, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
       redirect: 'manual',
-      signal,
+      signal: controller.signal,
     });
     if (isRedirect(response)) return redirectReply(response);
     const body = await response.text();
     return { redirect: false, ok: response.ok, status: response.status, retryAfter: response.headers.get('retry-after'), body };
   } catch (error) {
-    throw transportError(error, signal);
+    throw transportError(error, controller.signal);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

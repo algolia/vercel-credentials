@@ -30,7 +30,7 @@ export interface AlgoliaCredentialsProviderOptions {
    * At most 2147483647.
    */
   timeoutMs?: number;
-  /** Retries of a transient mint or exchange failure. Defaults to 2. */
+  /** Retries of a transient mint or exchange failure, from 0 to 10. Defaults to 2. */
   maxRetries?: number;
   /** Replaces `getIntegrationToken` from `@vercel/integrations`. For tests, not covered by semver. */
   getIntegrationToken?: GetIntegrationToken;

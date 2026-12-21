@@ -70,7 +70,7 @@ ALGOLIA_VERCEL_CREDENTIALS_URL=https://<tunnel-host>/api/1/vercel/credentials
 | `resource` | required | Vercel resource ID matching `^(store\|ir)_[A-Za-z0-9]+$`. |
 | `refreshMarginSeconds` | `30` | Renew this many seconds before `validUntil`. Capped at half the credential lifetime. |
 | `timeoutMs` | `10000` | Timeout of each attempt, Vercel token mint and exchange together. At most `2147483647`. |
-| `maxRetries` | `2` | Retries of a transient mint or exchange failure. |
+| `maxRetries` | `2` | Retries of a transient mint or exchange failure, from 0 to 10. |
 | `getIntegrationToken`, `fetch`, `now`, `sleep` | built-ins | Replacements for tests, not covered by semver. |
 
 Invalid options, or an invalid `ALGOLIA_VERCEL_CREDENTIALS_URL`, throw `CredentialsConfigurationError` when the provider is created.
@@ -82,7 +82,7 @@ Every error extends `AlgoliaCredentialsError` and exposes `code`, `status` (when
 | Class | `code` | `status` | `retryable` | Meaning |
 | --- | --- | --- | --- | --- |
 | `CredentialsConfigurationError` | `invalid_configuration` | | no | Invalid provider options or `ALGOLIA_VERCEL_CREDENTIALS_URL`. |
-| `VercelTokenError` | `vercel_token_error` | Vercel status | 429/502/503/504, network failure | `getIntegrationToken` failed. `vercelCode` holds Vercel's error code, or `oidc_token_unavailable` when the Vercel OIDC token is missing. |
+| `VercelTokenError` | `vercel_token_error` | Vercel status | 429/502/503/504, network failure, OIDC refresh failure | `getIntegrationToken` failed. `vercelCode` holds Vercel's error code, or `oidc_token_unavailable` when the Vercel OIDC token is missing. |
 | `CredentialsHttpError` | `unauthorized` | 401 | no | Vercel resource token is invalid or expired. |
 | `CredentialsHttpError` | `not_found` | 404 | no | Resource is not accessible or the exchange is unavailable. |
 | `CredentialsHttpError` | `conflict` | 409 | no | Resource is not ready. |
@@ -93,13 +93,14 @@ Every error extends `AlgoliaCredentialsError` and exposes `code`, `status` (when
 | `CredentialsTimeoutError` | `timeout` | | yes, except a mint timeout | An attempt or the whole call ran out of time. |
 | `CredentialsNetworkError` | `network_error` | | yes | The request failed before a response. |
 
-`retryable: yes` errors are surfaced only after the provider's own retries are exhausted.
+`retryable: yes` errors are surfaced after the provider's own retries, or earlier when the overall deadline leaves no time for another attempt.
 
 ## Troubleshooting
 
 | Error | Meaning and fix |
 | --- | --- |
 | `VercelTokenError` with `vercelCode: 'oidc_token_unavailable'` | No Vercel OIDC token is available. Locally, run `vercel link` then `vercel env pull`. On Vercel, check that the deployment has OIDC enabled. |
+| `VercelTokenError` without `vercelCode` | The Vercel OIDC token refresh failed. Re-run `vercel env pull` and check network access to `api.vercel.com`. |
 | `VercelTokenError` with `vercelCode: 'not_found'` | The resource is not connected to this project for the current environment. Connect it from the resource page. |
 | `CredentialsHttpError` with `code: 'unauthorized'`, `status: 401` | The exchange rejected the Vercel resource token. |
 | `CredentialsHttpError` with `status: 404` | The resource is not OIDC-enabled, or the exchange is not enabled. |
@@ -113,10 +114,10 @@ Every error extends `AlgoliaCredentialsError` and exposes `code`, `status` (when
 - Expired credentials, or credentials inside the refresh margin, are never returned, even when renewal fails.
 - Each attempt mints the Vercel token, then exchanges it, within `timeoutMs`.
 - Retried with a short backoff, up to `maxRetries` times:
-  - a mint failure with Vercel status 429, 502, 503 or 504, or a network failure without a status;
+  - a mint failure with Vercel status 429, 502, 503 or 504, a network failure without a status, or a Vercel OIDC token refresh failure;
   - an exchange network error, timeout, 429, 502, 503 or 504. `Retry-After` is honored up to 5 seconds.
 - Never retried:
-  - a missing Vercel OIDC token (`oidc_token_unavailable`), any other mint failure, or an empty token;
+  - a missing Vercel OIDC token (`oidc_token_unavailable`), a mint failure not listed above, or an empty token;
   - a mint timeout: `@vercel/integrations` shares its in-flight mint request, so a retry would only wait on the same call;
   - exchange 400, 401, 403, 404, 409, 500, redirects and invalid responses.
 - A `get()` takes at most `timeoutMs * (maxRetries + 1) + 5000 * maxRetries` milliseconds, its overall deadline: 40 seconds with the defaults.

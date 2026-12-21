@@ -81,7 +81,8 @@ export class CredentialsConfigurationError extends AlgoliaCredentialsError {
 
 /**
  * `getIntegrationToken` failed. Keeps Vercel's status and code, never its message, cause or metadata.
- * `vercelCode` is `oidc_token_unavailable` when the Vercel OIDC token is missing or cannot be refreshed.
+ * `vercelCode` is `oidc_token_unavailable` when the Vercel OIDC token is missing or local configuration
+ * prevents a refresh. A failed OIDC token refresh has no `vercelCode` and is retryable.
  */
 export class VercelTokenError extends AlgoliaCredentialsError {
   override name = 'VercelTokenError';

@@ -1,5 +1,5 @@
 import { IntegrationTokenError } from '@vercel/integrations';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   AlgoliaCredentialsError,
   CredentialsHttpError,
@@ -20,6 +20,10 @@ import {
 function timeoutError() {
   return new DOMException('The operation was aborted due to timeout', 'TimeoutError');
 }
+
+// @vercel/oidc prepends the sync getter's error to any OIDC refresh failure.
+const oidcError = (detail: string) =>
+  new VercelOidcTokenError(`The 'x-vercel-oidc-token' header is missing from the request.\n${detail}`);
 
 describe('HTTP statuses', () => {
   it.each([
@@ -120,6 +124,40 @@ describe('retries', () => {
     expect(sleep.mock.calls).toEqual([[5000]]);
   });
 
+  it('falls back to backoff when Retry-After is an HTTP date in the past', async () => {
+    const { provider, fetch, sleep, clock } = setup();
+    const retryAt = new Date(START_MS - 1000).toUTCString();
+    fetch
+      .mockImplementationOnce(async () => errorResponse(429, 'rate_limited', 'slow down', { 'retry-after': retryAt }))
+      .mockImplementation(async () => credentialsResponse(clock.ms));
+
+    await provider.get();
+
+    expect(sleep.mock.calls).toEqual([[250]]);
+  });
+
+  it('falls back to backoff when Retry-After is 0', async () => {
+    const { provider, fetch, sleep, clock } = setup();
+    fetch
+      .mockImplementationOnce(async () => errorResponse(429, 'rate_limited', 'slow down', { 'retry-after': '0' }))
+      .mockImplementation(async () => credentialsResponse(clock.ms));
+
+    await provider.get();
+
+    expect(sleep.mock.calls).toEqual([[250]]);
+  });
+
+  it('exposes no retryAfterMs for a Retry-After HTTP date in the past', async () => {
+    const { provider, fetch } = setup({ maxRetries: 0 });
+    const retryAt = new Date(START_MS - 1000).toUTCString();
+    fetch.mockImplementation(async () => errorResponse(429, 'rate_limited', 'slow down', { 'retry-after': retryAt }));
+
+    const error = await rejection(provider.get());
+
+    expect(error).toBeInstanceOf(CredentialsHttpError);
+    expect(error).toMatchObject({ status: 429, retryAfterMs: undefined });
+  });
+
   it('rejects with the last error once retries are exhausted', async () => {
     const { provider, fetch, sleep } = setup();
     fetch.mockImplementation(async () => errorResponse(503, 'service_unavailable', 'busy', { 'retry-after': '5' }));
@@ -202,6 +240,22 @@ describe('timeouts', () => {
 
     await expect(provider.get()).resolves.toMatchObject({ applicationId: 'APPID123' });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears timeout timers after a successful get', async () => {
+    vi.useFakeTimers();
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      const { provider } = setup();
+
+      await provider.get();
+
+      expect(timeout).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      timeout.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -298,11 +352,23 @@ describe('Vercel token mint failures', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('reports a missing OIDC token without retrying it', async () => {
+  it.each([
+    [
+      'an unlinked project',
+      'Failed to refresh OIDC token: No project specified. Try re-linking your project with `vc link`',
+    ],
+    [
+      'a missing project.json',
+      'Failed to refresh OIDC token: project.json not found, have you linked your project with `vc link?`',
+    ],
+    [
+      'an invalid project ID',
+      'Failed to refresh OIDC token: "bad id" is not a valid project ID or name. Try re-linking your project with `vc link`',
+    ],
+    ['a missing CLI login', 'No authentication found. Please log in with the Vercel CLI (vercel login).'],
+  ])('reports %s without retrying it', async (_label, detail) => {
     const { provider, getIntegrationToken, fetch, sleep } = setup();
-    getIntegrationToken.mockRejectedValue(
-      new VercelOidcTokenError('The OIDC token is missing', new TypeError('ENOENT .vercel/project.json')),
-    );
+    getIntegrationToken.mockRejectedValue(oidcError(detail));
 
     const error = await rejection(provider.get());
 
@@ -318,6 +384,43 @@ describe('Vercel token mint failures', () => {
     expect(getIntegrationToken).toHaveBeenCalledTimes(1);
     expect(fetch).not.toHaveBeenCalled();
     expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('reports an empty OIDC token file without retrying it', async () => {
+    const { provider, getIntegrationToken, fetch, sleep } = setup();
+    getIntegrationToken.mockRejectedValue(
+      new VercelOidcTokenError('The Vercel OIDC token file is empty: /tmp/oidc-token'),
+    );
+
+    await expect(provider.get()).rejects.toMatchObject({ vercelCode: 'oidc_token_unavailable', retryable: false });
+    expect(getIntegrationToken).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an HTTP refresh failure', 'Failed to refresh OIDC token: Bad Gateway'],
+    ['a refresh network failure', 'fetch failed'],
+  ])('retries %s', async (_label, detail) => {
+    const { provider, getIntegrationToken, fetch, sleep } = setup();
+    getIntegrationToken.mockRejectedValueOnce(oidcError(detail));
+
+    await expect(provider.get()).resolves.toMatchObject({ applicationId: 'APPID123' });
+    expect(getIntegrationToken).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(sleep.mock.calls).toEqual([[250]]);
+  });
+
+  it('surfaces a failed OIDC refresh once retries are exhausted', async () => {
+    const { provider, getIntegrationToken, fetch } = setup();
+    getIntegrationToken.mockRejectedValue(oidcError('Failed to refresh OIDC token: Bad Gateway'));
+
+    const error = await rejection(provider.get());
+
+    expect(error).toBeInstanceOf(VercelTokenError);
+    expect(error).toMatchObject({ status: undefined, vercelCode: undefined, retryable: true });
+    expect(getIntegrationToken).toHaveBeenCalledTimes(3);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('times out an attempt whose mint used up its budget, then retries', async () => {

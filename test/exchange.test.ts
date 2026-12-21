@@ -207,6 +207,10 @@ describe('configuration', () => {
     await expect(provider.get()).resolves.toMatchObject({ applicationId: APP_ID });
   });
 
+  it('accepts maxRetries up to 10', () => {
+    expect(() => createAlgoliaCredentialsProvider({ ...base, maxRetries: 10 })).not.toThrow();
+  });
+
   it.each<Partial<AlgoliaCredentialsProviderOptions>>([
     { refreshMarginSeconds: -1 },
     { refreshMarginSeconds: Number.NaN },
@@ -216,6 +220,8 @@ describe('configuration', () => {
     { timeoutMs: Number.MAX_SAFE_INTEGER },
     { maxRetries: -1 },
     { maxRetries: 1.5 },
+    { maxRetries: 11 },
+    { maxRetries: Number.MAX_SAFE_INTEGER },
     { fetch: 'fetch' as never },
   ])('rejects %j', (overrides) => {
     expect(() => createAlgoliaCredentialsProvider({ ...base, ...overrides })).toThrow(CredentialsConfigurationError);

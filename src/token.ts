@@ -4,6 +4,20 @@ import { CredentialsTimeoutError, isTransientStatus, VercelTokenError } from './
 const VERCEL_CODE_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 const OIDC_TOKEN_ERROR_NAME = 'VercelOidcTokenError';
 const OIDC_TOKEN_UNAVAILABLE = 'oidc_token_unavailable';
+// Messages from @vercel/oidc when the OIDC token is missing or local configuration prevents a refresh.
+// @vercel/oidc prepends its missing-header message to refresh errors, so markers match the refresh error itself.
+const MISSING_OIDC_TOKEN_MESSAGES = [
+  'No project specified',
+  'project.json not found',
+  'Unable to find project root directory',
+  'have you linked your project',
+  're-link',
+  'No authentication found',
+  'Vercel OIDC token file is empty',
+  'Invalid token.',
+  'Token refresh only supported',
+  'Unable to find user data directory',
+];
 
 export async function mintResourceToken(config: ProviderConfig, timeoutMs: number): Promise<string> {
   let token: unknown;
@@ -16,22 +30,33 @@ export async function mintResourceToken(config: ProviderConfig, timeoutMs: numbe
   return token;
 }
 
-function withTimeout<T>(timeoutMs: number, start: () => Promise<T>): Promise<T> {
-  const timeout = timeoutRejection(AbortSignal.timeout(timeoutMs));
-  return Promise.race([timeout, Promise.resolve().then(start)]);
-}
-
-function timeoutRejection(signal: AbortSignal): Promise<never> {
-  return new Promise<never>((_, reject) => {
-    signal.addEventListener('abort', () => reject(new CredentialsTimeoutError(false)), { once: true });
-  });
+async function withTimeout<T>(timeoutMs: number, start: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new CredentialsTimeoutError(false)), timeoutMs);
+    });
+    return await Promise.race([timeout, Promise.resolve().then(start)]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function toVercelTokenError(error: unknown): VercelTokenError {
-  const { name, status, code } = (typeof error === 'object' && error !== null ? error : {}) as Record<string, unknown>;
-  if (name === OIDC_TOKEN_ERROR_NAME) return new VercelTokenError(undefined, OIDC_TOKEN_UNAVAILABLE, false);
+  const { name, message, status, code } = (
+    typeof error === 'object' && error !== null ? error : {}
+  ) as Record<string, unknown>;
+  if (name === OIDC_TOKEN_ERROR_NAME) {
+    return isMissingOidcToken(message)
+      ? new VercelTokenError(undefined, OIDC_TOKEN_UNAVAILABLE, false)
+      : new VercelTokenError(undefined, undefined, true);
+  }
   const httpStatus = safeStatus(status);
   return new VercelTokenError(httpStatus, safeVercelCode(code), isRetryableMintFailure(httpStatus, error));
+}
+
+function isMissingOidcToken(message: unknown): boolean {
+  return typeof message === 'string' && MISSING_OIDC_TOKEN_MESSAGES.some((marker) => message.includes(marker));
 }
 
 function isRetryableMintFailure(status: number | undefined, error: unknown): boolean {
