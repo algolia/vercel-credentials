@@ -10,6 +10,7 @@ const DEFAULT_REFRESH_MARGIN_SECONDS = 30;
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_TIMEOUT_MS = 2_147_483_647;
 const DEFAULT_MAX_RETRIES = 2;
+const MAX_RETRIES = 10;
 
 export interface ProviderConfig {
   resource: string;
@@ -32,7 +33,7 @@ export function resolveConfig(options: AlgoliaCredentialsProviderOptions): Provi
     exchangeUrl: resolveExchangeUrl(),
     refreshMarginMs: nonNegativeNumber(options.refreshMarginSeconds ?? DEFAULT_REFRESH_MARGIN_SECONDS, 'refreshMarginSeconds') * 1000,
     timeoutMs: timerDelay(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, 'timeoutMs'),
-    maxRetries: nonNegativeInteger(options.maxRetries ?? DEFAULT_MAX_RETRIES, 'maxRetries'),
+    maxRetries: retryCount(options.maxRetries ?? DEFAULT_MAX_RETRIES),
     getIntegrationToken: optionalFunction(options.getIntegrationToken, 'getIntegrationToken') ?? defaultGetIntegrationToken,
     fetch: optionalFunction(options.fetch, 'fetch') ?? defaultFetch,
     now: optionalFunction(options.now, 'now') ?? Date.now,
@@ -82,9 +83,9 @@ function timerDelay(value: unknown, name: string): number {
   return value as number;
 }
 
-function nonNegativeInteger(value: unknown, name: string): number {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new CredentialsConfigurationError(`${name} must be an integer >= 0`);
+function retryCount(value: unknown): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 0 || (value as number) > MAX_RETRIES) {
+    throw new CredentialsConfigurationError(`maxRetries must be an integer between 0 and ${MAX_RETRIES}`);
   }
   return value as number;
 }

@@ -70,7 +70,7 @@ ALGOLIA_VERCEL_CREDENTIALS_URL=https://<tunnel-host>/api/1/vercel/credentials
 | `resource` | required | Vercel resource ID matching `^(store\|ir)_[A-Za-z0-9]+$`. |
 | `refreshMarginSeconds` | `30` | Renew this many seconds before `validUntil`. Capped at half the credential lifetime. |
 | `timeoutMs` | `10000` | Timeout of each attempt, Vercel token mint and exchange together. At most `2147483647`. |
-| `maxRetries` | `2` | Retries of a transient mint or exchange failure. |
+| `maxRetries` | `2` | Retries of a transient mint or exchange failure, from 0 to 10. |
 | `getIntegrationToken`, `fetch`, `now`, `sleep` | built-ins | Replacements for tests, not covered by semver. |
 
 Invalid options, or an invalid `ALGOLIA_VERCEL_CREDENTIALS_URL`, throw `CredentialsConfigurationError` when the provider is created.
