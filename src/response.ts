@@ -41,9 +41,8 @@ export function httpError(status: number, body: string, retryAfter: string | nul
 export function parseRetryAfter(value: string | null, nowMs: number): number | undefined {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;
-  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
-  const date = Date.parse(trimmed);
-  return Number.isNaN(date) ? undefined : Math.max(0, date - nowMs);
+  const delayMs = /^\d+$/.test(trimmed) ? Number(trimmed) * 1000 : Date.parse(trimmed) - nowMs;
+  return Number.isFinite(delayMs) && delayMs > 0 ? delayMs : undefined;
 }
 
 function backendErrorCode(body: string): BackendErrorCode | undefined {

@@ -120,6 +120,40 @@ describe('retries', () => {
     expect(sleep.mock.calls).toEqual([[5000]]);
   });
 
+  it('falls back to backoff when Retry-After is an HTTP date in the past', async () => {
+    const { provider, fetch, sleep, clock } = setup();
+    const retryAt = new Date(START_MS - 1000).toUTCString();
+    fetch
+      .mockImplementationOnce(async () => errorResponse(429, 'rate_limited', 'slow down', { 'retry-after': retryAt }))
+      .mockImplementation(async () => credentialsResponse(clock.ms));
+
+    await provider.get();
+
+    expect(sleep.mock.calls).toEqual([[250]]);
+  });
+
+  it('falls back to backoff when Retry-After is 0', async () => {
+    const { provider, fetch, sleep, clock } = setup();
+    fetch
+      .mockImplementationOnce(async () => errorResponse(429, 'rate_limited', 'slow down', { 'retry-after': '0' }))
+      .mockImplementation(async () => credentialsResponse(clock.ms));
+
+    await provider.get();
+
+    expect(sleep.mock.calls).toEqual([[250]]);
+  });
+
+  it('exposes no retryAfterMs for a Retry-After HTTP date in the past', async () => {
+    const { provider, fetch } = setup({ maxRetries: 0 });
+    const retryAt = new Date(START_MS - 1000).toUTCString();
+    fetch.mockImplementation(async () => errorResponse(429, 'rate_limited', 'slow down', { 'retry-after': retryAt }));
+
+    const error = await rejection(provider.get());
+
+    expect(error).toBeInstanceOf(CredentialsHttpError);
+    expect(error).toMatchObject({ status: 429, retryAfterMs: undefined });
+  });
+
   it('rejects with the last error once retries are exhausted', async () => {
     const { provider, fetch, sleep } = setup();
     fetch.mockImplementation(async () => errorResponse(503, 'service_unavailable', 'busy', { 'retry-after': '5' }));
