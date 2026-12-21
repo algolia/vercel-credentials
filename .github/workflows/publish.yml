@@ -79,3 +79,4 @@ jobs:
         run: npm publish "./$TARBALL" --provenance --access public --ignore-scripts
         env:
           TARBALL: ${{ needs.build.outputs.tarball }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
