@@ -3,7 +3,8 @@ import { getIntegrationToken as vercelGetIntegrationToken } from '@vercel/integr
 import { CredentialsConfigurationError } from './errors.js';
 import type { AlgoliaCredentialsProviderOptions, Fetch, GetIntegrationToken } from './types.js';
 
-const RESOURCE_PATTERN = /^(store|ir)_[A-Za-z0-9]+$/;
+const RESOURCE_ID_PATTERN = /^(store|ir)_[A-Za-z0-9]+$/;
+const RESOURCE_ALIAS_PATTERN = /^[a-z0-9][a-z0-9-]*(?:\/[A-Za-z0-9][A-Za-z0-9_]*)?$/;
 const DEFAULT_EXCHANGE_URL = 'https://dashboard.algolia.com/api/1/vercel/credentials';
 const EXCHANGE_URL_ENV_VAR = 'ALGOLIA_VERCEL_CREDENTIALS_URL';
 const DEFAULT_REFRESH_MARGIN_SECONDS = 30;
@@ -42,8 +43,13 @@ export function resolveConfig(options: AlgoliaCredentialsProviderOptions): Provi
 }
 
 function validResource(resource: unknown): string {
-  if (typeof resource !== 'string' || !RESOURCE_PATTERN.test(resource)) {
-    throw new CredentialsConfigurationError('resource must be a Vercel resource ID like store_… or ir_…');
+  if (
+    typeof resource !== 'string' ||
+    !(RESOURCE_ID_PATTERN.test(resource) || RESOURCE_ALIAS_PATTERN.test(resource))
+  ) {
+    throw new CredentialsConfigurationError(
+      'resource must be a Vercel resource ID (store_... or ir_...) or a product alias with an optional env var prefix (alias or alias/PREFIX)',
+    );
   }
   return resource;
 }

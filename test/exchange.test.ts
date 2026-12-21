@@ -32,13 +32,16 @@ describe('successful exchange', () => {
     });
   });
 
-  it.each(['store_abc123', 'ir_XYZ789'])('mints a token for resource %s', async (resource) => {
-    const { provider, getIntegrationToken } = setup({ resource });
+  it.each(['store_abc123', 'ir_XYZ789', 'algolia', 'algolia/ALGOLIA', 'acme-corp', 'acme-corp/CACHE'])(
+    'mints a token for resource %s',
+    async (resource) => {
+      const { provider, getIntegrationToken } = setup({ resource });
 
-    await provider.get();
+      await provider.get();
 
-    expect(getIntegrationToken).toHaveBeenCalledWith(resource);
-  });
+      expect(getIntegrationToken).toHaveBeenCalledWith(resource);
+    },
+  );
 
   it('posts the Vercel token as a bearer token without a body', async () => {
     const { provider, fetch } = setup();
@@ -190,10 +193,29 @@ describe('endpoint', () => {
 describe('configuration', () => {
   const base: AlgoliaCredentialsProviderOptions = { resource: RESOURCE };
 
-  it.each(['', 'abc', 'store_', 'ir_', 'oac_abc', 'store_abc-def', 'store_abc/../x', ' store_abc', 'STORE_abc'])(
-    'rejects resource %j',
+  it.each([
+    '',
+    'store_',
+    'ir_',
+    'oac_abc',
+    'store_abc-def',
+    'store_abc/../x',
+    ' store_abc',
+    'STORE_abc',
+    'Algolia',
+    'algolia/',
+    '/algolia',
+    'algolia/a/b',
+    'algolia/AL!',
+    'algolia /X',
+  ])('rejects resource %j', (resource) => {
+    expect(() => createAlgoliaCredentialsProvider({ ...base, resource })).toThrow(CredentialsConfigurationError);
+  });
+
+  it.each(['algolia', 'algolia/ALGOLIA', 'acme-corp', 'acme-corp/CACHE', 'store_abc123', 'ir_abc123'])(
+    'accepts resource %j',
     (resource) => {
-      expect(() => createAlgoliaCredentialsProvider({ ...base, resource })).toThrow(CredentialsConfigurationError);
+      expect(() => createAlgoliaCredentialsProvider({ ...base, resource })).not.toThrow();
     },
   );
 
@@ -230,7 +252,7 @@ describe('configuration', () => {
   it('exposes a safe configuration error code', () => {
     let error: unknown;
     try {
-      createAlgoliaCredentialsProvider({ ...base, resource: 'bad' });
+      createAlgoliaCredentialsProvider({ ...base, resource: 'bad_resource' });
     } catch (caught) {
       error = caught;
     }
