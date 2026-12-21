@@ -93,7 +93,7 @@ Every error extends `AlgoliaCredentialsError` and exposes `code`, `status` (when
 | `CredentialsTimeoutError` | `timeout` | | yes, except a mint timeout | An attempt or the whole call ran out of time. |
 | `CredentialsNetworkError` | `network_error` | | yes | The request failed before a response. |
 
-`retryable: yes` errors are surfaced only after the provider's own retries are exhausted.
+`retryable: yes` errors are surfaced after the provider's own retries, or earlier when the overall deadline leaves no time for another attempt.
 
 ## Troubleshooting
 
