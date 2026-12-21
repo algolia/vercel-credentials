@@ -1,6 +1,6 @@
 {
   "name": "@algolia/vercel-credentials",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Short-lived Algolia write credentials for Vercel Marketplace resources",
   "keywords": [
     "algolia",
@@ -51,7 +51,7 @@
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
-    "@vercel/integrations": "^0.1.5"
+    "@vercel/integrations": "^0.1.9"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

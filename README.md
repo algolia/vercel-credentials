@@ -16,7 +16,7 @@ Requires Node.js 20 or later. ESM only. Node.js runtime only, not the Edge runti
 
 1. Install the Algolia integration from the Vercel Marketplace and create a resource.
 2. Connect the resource to your project for every environment that writes to Algolia, including `development`.
-3. Copy the resource ID (`store_…` or `ir_…`) from the resource page.
+3. Copy the resource ID (`store_…` or `ir_…`) or its product alias from the resource page. The alias can include an env var prefix, for example `algolia` or `algolia/ALGOLIA`.
 4. For local development, link the project and pull its environment so `@vercel/integrations` can read the OIDC token:
 
    ```sh
@@ -67,7 +67,7 @@ ALGOLIA_VERCEL_CREDENTIALS_URL=https://<tunnel-host>/api/1/vercel/credentials
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `resource` | required | Vercel resource ID matching `^(store\|ir)_[A-Za-z0-9]+$`. |
+| `resource` | required | Vercel resource ID matching `^(store\|ir)_[A-Za-z0-9]+$`, or a product alias with an optional env var prefix, for example `algolia` or `algolia/ALGOLIA`. |
 | `refreshMarginSeconds` | `30` | Renew this many seconds before `validUntil`. Capped at half the credential lifetime. |
 | `timeoutMs` | `10000` | Timeout of each attempt, Vercel token mint and exchange together. At most `2147483647`. |
 | `maxRetries` | `2` | Retries of a transient mint or exchange failure, from 0 to 10. |

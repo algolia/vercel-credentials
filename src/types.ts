@@ -21,7 +21,7 @@ export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 /** Options for {@link createAlgoliaCredentialsProvider}. */
 export interface AlgoliaCredentialsProviderOptions {
-  /** Vercel resource ID, `store_…` or `ir_…`. */
+  /** Vercel resource ID (`store_…` or `ir_…`), product alias, or alias with an env var prefix (`alias` or `alias/PREFIX`). */
   resource: string;
   /** Seconds before `validUntil` at which credentials are renewed. Defaults to 30. */
   refreshMarginSeconds?: number;
